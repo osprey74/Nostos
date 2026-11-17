@@ -4,7 +4,7 @@
 > 送信を行うファームウェア（C6L ビーコン、および将来 PaperMono を送信に使う場合）は、
 > **すべて認証された無線特性の範囲内に固定**すること。逸脱の可能性がある変更は実装・運用しない。
 
-最終更新: 2026-09-10 ／ 根拠: 各機の技適（工事設計認証）・M5Stack 公式 AI 回答・総務省の一般則。
+最終更新: 2026-11-17（PaperMono の認証実値を試験成績書で訂正・C6L の帯域幅別出力を追記）／ 根拠: 各機の技適（工事設計認証）と試験成績書・M5Stack 公式 AI 回答・総務省の一般則。
 
 ## 0. 大原則
 
@@ -15,25 +15,31 @@
 
 ## 1. 認証実値（一次情報）
 
-| 機体 | 技適番号 | 電波型式 | 周波数 | 空中線電力 | 認証日 |
-| --- | --- | --- | --- | --- | --- |
-| **Unit-C6L**（送信側） | **211-250603** | F1D | **922〜923.4 MHz**（200kHz間隔） | **1.5〜5.0 mW** | 2025-09-09 |
-| **PaperMono**（受信側） | 211-260514 | F1D | 922〜923.4 MHz（200kHz間隔） | 約 1 mW | 2026-08-11 |
+| 機体 | 技適番号 | 電波型式 | 周波数 | 空中線電力（LoRa 帯域幅別） | アンテナ申請利得 | 認証日 |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Unit-C6L**（送信側） | **211-250603** | F1D | **922〜923.4 MHz**（200kHz間隔 8 波） | **125kHz＝5.0 mW ／ 500kHz＝1.5 mW** | 1.67 dBi | 2025-09-09 |
+| **PaperMono**（受信側） | 211-260514 | F1D | 922〜923.4 MHz（200kHz間隔 8 波） | **500kHz＝7 mW のみ**（125kHz は試験対象外） | −6.13 dBi（内蔵） | 2026-08-11 |
 
 いずれも M5Stack Technology Co., Ltd／新スプリアス規定／相互承認(MRA)。**アンテナ込みで認証**されている。
+
+- 上表は総務省 DB の記載に加え、添付の試験成績書（C6L: ATC 2504U29565E-RF／PaperMono: ATC 2604T59816E-RF）で 2026-11-17 に確認した値。
+- **PaperMono の旧記載「約 1 mW」は誤り**。DB の登録値は 7 mW（500kHz 幅）で、約 1 mW は内蔵アンテナ利得（−6.13 dBi）を含めた EIRP（約 0.5 dBm）に近い値だった。
+- 送信時間（1 回 0.4 秒未満・1 時間 720 秒未満／1 チャネル 360 秒未満）とキャリアセンス必須は両機共通。
+- 両機とも第2条第19号（2.4GHz BLE・Wi-Fi）の認証を同じ番号で別に登録している。
+- 同条件の関連機: Cap LoRa-1262（211-251216）は C6L と同一の LoRa 条件。詳細は `cardputerzero-apps` の HANDOFF §1.3・§3 App02。
 
 ## 2. 送信ファームウェアのガードレール（ハードコード必須）
 
 | # | 項目 | 厳守値 | 理由 |
 | --- | --- | --- | --- |
 | G1 | **送信中心周波数** | **922〜923.4 MHz 内に固定**（Nostos 既定 923.000 MHz） | 認証帯域内 |
-| G2 | **占有帯域**（LoRa BW） | **≤ 200 kHz**（Nostos 既定 125 kHz） | 認証の 200kHz 以下 |
+| G2 | **占有帯域**（LoRa BW） | **≤ 200 kHz**（Nostos 既定 125 kHz） | C6L の認証（125kHz＝5mW）に対応。※本ガードレールは **C6L 送信用**。PaperMono の送信認証は 500kHz 幅のみのため、PaperMono を送信に使う場合はこの値では認証外（G8 のとおり送信させない） |
 | G3 | **送信出力** | **≤ 5.0 mW（≈+7dBm）**（Nostos 既定 +6dBm≈4mW） | 認証上限。**+22dBm に上げない** |
 | G4 | **国外帯域の送信** | **868MHz 等の送信パスを無効化** | EU 帯・日本で不可 |
 | G5 | **占有帯域の端** | 中心 ± BW/2 が **922.0〜923.4 MHz を超えない** | 帯域端も認証内に収める |
 | G6 | **アンテナ** | **純正（内蔵）アンテナのまま**。高利得等に交換しない | アンテナ込み認証 |
 | G7 | **LBT／デューティ** | **毎送信の前に RSSI キャリアセンス**（ARIB STD-T108）。**閾値 -80dBm・窓 ≥128μs**。適応間隔（移動=最短30s／停止=10分）＋ボタン任意発信で送信量を最小化 | 特定小電力の要件。実装: `firmware/c6l-beacon/src/main.cpp` |
-| G8 | **受信専用の堅持** | PaperMono は**送信コードを持たせない／有効化しない** | 受信は対象外＝安全 |
+| G8 | **受信専用の堅持** | PaperMono は**送信コードを持たせない／有効化しない** | 受信は対象外＝安全。PaperMono の送信認証は 500kHz 幅・7mW のみで、C6L 用の 125kHz 設定をそのまま流用して送信すると認証外になる |
 
 これらは `crates/nostos-frame` の `radio` モジュールに**定数＋コンパイル時アサーション**として実装し、
 逸脱値ではビルドが失敗するようにしている（G1/G2/G3/G5）。**定数を緩める変更は本ドキュメントの更新と再確認を伴うこと。**
@@ -81,6 +87,6 @@ FH 方式も同様に不採用（周波数ホッピング必須で単一周波�
 Nostos strictly complies with Japan's Radio Act. Transmitting firmware (the C6L beacon) **must** stay within the certified RF envelope of each device:
 
 - **Unit-C6L (Giteki 211-250603): F1D, 922–923.4 MHz, 1.5–5.0 mW.**
-- **PaperMono (211-260514): F1D, 922–923.4 MHz, ~1 mW** — used **receive-only** (RX is outside Giteki scope).
+- **PaperMono (211-260514): F1D, 922–923.4 MHz, 7 mW at 500 kHz bandwidth only** — used **receive-only** (RX is outside Giteki scope). The C6L limits by bandwidth are 5.0 mW at 125 kHz and 1.5 mW at 500 kHz.
 
 Hard guardrails (hardcoded, compile-time enforced in `crates/nostos-frame::radio`): TX center 922–923.4 MHz (default 923.000), bandwidth ≤ 200 kHz (default 125 kHz), power ≤ 5.0 mW (default +6 dBm), occupied band within 922.0–923.4 MHz, 868 MHz TX path disabled, stock antenna only, ARIB STD-T108 LBT/duty. Final legality rests on MIC (総務省) guidance and the certification documents.
