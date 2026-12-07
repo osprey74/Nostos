@@ -58,6 +58,20 @@ GPS の位置＋時刻を **毎分 `NostosFrame`（16B）で送信**するビー
 2. **技適順守**: `src/main.cpp` の周波数・帯域・出力を認証枠外に変更しない。
    ARIB STD-T108 の LBT（キャリアセンス）は `TODO` を実装してから常用すること。
 
+## 固定点モード（レンジテスト用・2026-12-07）
+
+`env:c6l-beacon-fixed`（`-DFIXED_INTERVAL_S=10`）は、移動の有無に関係なく **10 秒ごと**に送る。
+位置は実 GPS のまま載せ、RF（923.0MHz／125kHz／+6dBm／同期語 0x3A）と毎回のキャリアセンスは本番と同じ。
+送信は無音（ダブルクリックの任意発信は従来どおり音と LED で知らせる）。送信時間は 1 回約 165ms×360 回＝
+1 時間に約 59 秒で、`docs/COMPLIANCE.md` の総量 360 秒以下。受信側は cardputerzero-apps の App02
+（LoRa Range Test）。**テストが終わったら `env:c6l-beacon` に書き戻す。**
+
+```bash
+pio run -e c6l-beacon-fixed -t upload --upload-port COM4
+```
+
+2026-12-07 に実機で確認: 起動時に `FIXED mode, every 10s` を出し、約 10 秒ごとに `TX(fixed)`。
+
 ## ビルド / フラッシュ（次段）
 
 ```bash

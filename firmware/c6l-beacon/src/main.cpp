@@ -47,6 +47,13 @@ static const uint32_t MIN_INTERVAL_MS  = 30UL * 1000;    // 移動時の最短�
 static const uint32_t MAX_INTERVAL_MS  = 600UL * 1000;   // 停止時のハートビート間隔（10分）
 static const float    MOVE_THRESHOLD_M = 30.0f;          // 前回送信位置からこれ以上動いたら「移動」
 
+// ---- 固定点モード（レンジテスト専用・env:c6l-beacon-fixed） ----
+//   移動の有無に関係なく FIXED_INTERVAL_S 秒ごとに送る。0（本番）なら無効。
+//   10 秒なら 1 時間の送信時間は約 59 秒（≈165ms×360 回）で、§3.4.1(2) の総量 360 秒以下に収まる。
+#ifndef FIXED_INTERVAL_S
+#define FIXED_INTERVAL_S 0
+#endif
+
 // ---- HOME（出発点）共有: docs/UI.md 確定事項 ----
 //   長押しで現在地を HOME 確定 → seq リセット＋FLAG_HOME フレーム即時送信。
 //   以降は通常送信 HOME_REBROADCAST_EVERY 回ごとに HOME を再放送（後起動の受信機対策）。
@@ -267,7 +274,7 @@ static bool send_frame(uint8_t flags, int32_t lat_e7, int32_t lon_e7, uint32_t t
   for (int i = 0; i < LBT_MAX_TRIES; i++) {
     if (lbt_clear()) {
       int st = radio.transmit(frame, NOSTOS_FRAME_LEN);
-      bool quiet = strcmp(why, "heartbeat") == 0;  // ハートビートは既定で無音（UI.md）
+      bool quiet = strcmp(why, "heartbeat") == 0 || strcmp(why, "fixed") == 0;  // 定期送信は無音（UI.md）
       if (st == RADIOLIB_ERR_NONE && !quiet) {
         beep_tx();
         led_event(0, 50, 0, 300);   // 緑 1 回フラッシュ＝送信成功
@@ -410,6 +417,7 @@ void setup() {
                 "(move<=%.0fs / stop<=%.0fs / btn: short=page dbl=tx hold=home, LBT on)\n",
                 TX_FREQ_MHZ, TX_BW_KHZ, TX_SF, TX_POWER_DBM, TX_SYNC_WORD,
                 MIN_INTERVAL_MS / 1000.0, MAX_INTERVAL_MS / 1000.0);
+  if (FIXED_INTERVAL_S) Serial.printf("nostos-beacon: FIXED mode, every %ds\n", FIXED_INTERVAL_S);
 }
 
 void loop() {
@@ -547,6 +555,8 @@ void loop() {
     why = "button";                                             // 任意発信（ダブルクリック）
   } else if (now < retry_after_ms) {
     why = nullptr;                                              // LBT 全滅後のバックオフ中
+  } else if (FIXED_INTERVAL_S && (now - last_tx_ms) >= FIXED_INTERVAL_S * 1000UL) {
+    why = "fixed";                                             // 固定点モード（レンジテスト）
   } else if (fix && moving && (now - last_tx_ms) >= MIN_INTERVAL_MS) {
     why = "move";                                              // 移動 → 短間隔
   } else if (last_tx_ms == 0 || (now - last_tx_ms) >= MAX_INTERVAL_MS) {
